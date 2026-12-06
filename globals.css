@@ -5,3 +5,54 @@
 html {
   scroll-behavior: smooth;
 }
+
+.sdr-word {
+  border-radius: 3px;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.sdr-word-active {
+  background-color: #fde68a !important;
+  color: #1c1917 !important;
+  box-shadow: 0 0 0 2px #f59e0b;
+}
+
+/* PDF.js text layer sits transparently over the rendered canvas */
+.sdr-pdf-page {
+  position: relative;
+  margin: 0 auto 1rem auto;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.sdr-pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  user-select: text;
+}
+
+.sdr-pdf-text-layer > span {
+  position: absolute;
+  white-space: pre;
+  transform-origin: 0% 0%;
+  color: transparent;
+}
+
+.sdr-pdf-text-layer .sdr-word-active {
+  color: transparent !important;
+  background-color: rgba(250, 204, 21, 0.48) !important;
+  box-shadow: 0 0 0 1px rgba(217, 119, 6, 0.85);
+}
+
+/* Keep docx-preview crisp inside dark mode */
+.sdr-docx-host .docx-wrapper {
+  background: transparent;
+  padding: 0.5rem;
+}
+
+.sdr-docx-host .docx-wrapper > section.docx {
+  margin: 0 auto 1rem auto;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}

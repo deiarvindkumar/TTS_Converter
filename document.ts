@@ -1,23 +1,17 @@
 export type SupportedExtension = "pdf" | "docx" | "txt";
 
-export interface SentenceItem {
-  index: number;
-  paragraphIndex: number;
-  text: string;
-}
-
-export interface ParagraphItem {
-  index: number;
-  sentences: SentenceItem[];
-}
-
-export interface ParsedDocument {
+export interface SourceDocument {
   name: string;
   sizeBytes: number;
   extension: SupportedExtension;
-  rawText: string;
-  paragraphs: ParagraphItem[];
-  sentences: SentenceItem[];
+  file: File;
+}
+
+export interface WordRef {
+  index: number;
+  paragraphIndex: number;
+  text: string;
+  element: HTMLElement;
 }
 
 export type VoiceProfile = "male" | "female" | "professional";

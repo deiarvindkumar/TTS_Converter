@@ -1,28 +1,30 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AudioControls } from "./AudioControls";
 import { DocumentViewer } from "./DocumentViewer";
 import { Header } from "./Header";
 import { SummaryPanel } from "./SummaryPanel";
 import { UploadZone } from "./UploadZone";
-import { parseDocument } from "./parse-document";
-import { summarizeDocumentLocally } from "./summarize";
-import { SentenceTtsEngine } from "./tts-engine";
+import { validateSourceFile } from "./render-source";
+import { summarizeRenderedWords } from "./summarize";
+import { DocumentWordTtsEngine } from "./tts-engine";
 import type {
   DocumentSummary,
-  ParsedDocument,
   PlaybackSpeed,
   PlaybackStatus,
+  SourceDocument,
   VoiceProfile,
+  WordRef,
 } from "./document";
 
 export default function HomePage() {
   const [dark, setDark] = useState(false);
-  const [doc, setDoc] = useState<ParsedDocument | null>(null);
-  const [parseLoading, setParseLoading] = useState(false);
-  const [parseError, setParseError] = useState<string | null>(null);
+  const [source, setSource] = useState<SourceDocument | null>(null);
+  const [words, setWords] = useState<WordRef[]>([]);
+  const [renderLoading, setRenderLoading] = useState(false);
+  const [renderError, setRenderError] = useState<string | null>(null);
 
   const [status, setStatus] = useState<PlaybackStatus>("idle");
-  const [activeSentence, setActiveSentence] = useState<number | null>(null);
+  const [activeWord, setActiveWord] = useState<number | null>(null);
   const [voiceProfile, setVoiceProfile] = useState<VoiceProfile>("professional");
   const [fallbackUsed, setFallbackUsed] = useState(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
@@ -32,7 +34,7 @@ export default function HomePage() {
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
-  const engineRef = useRef<SentenceTtsEngine | null>(null);
+  const engineRef = useRef<DocumentWordTtsEngine | null>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem("sdr-theme");
@@ -44,8 +46,8 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    const engine = new SentenceTtsEngine({
-      onSentenceChange: setActiveSentence,
+    const engine = new DocumentWordTtsEngine({
+      onWordChange: setActiveWord,
       onStatusChange: setStatus,
       onFallbackChange: setFallbackUsed,
       onError: setTtsError,
@@ -64,33 +66,47 @@ export default function HomePage() {
     localStorage.setItem("sdr-theme", next ? "dark" : "light");
   };
 
-  const handleFileSelected = async (file: File) => {
-    setParseLoading(true);
-    setParseError(null);
+  const handleFileSelected = (file: File) => {
+    setRenderError(null);
     setTtsError(null);
     setSummary(null);
     setSummaryError(null);
+    setWords([]);
+    engineRef.current?.setWords([]);
 
     try {
-      const parsed = await parseDocument(file);
-      setDoc(parsed);
-      engineRef.current?.setSentences(parsed.sentences);
+      const validated = validateSourceFile(file);
+      setRenderLoading(true);
+      setSource(validated);
     } catch (err) {
-      setDoc(null);
-      engineRef.current?.setSentences([]);
-      setParseError(err instanceof Error ? err.message : "Failed to parse document.");
-    } finally {
-      setParseLoading(false);
+      setSource(null);
+      setRenderLoading(false);
+      setRenderError(err instanceof Error ? err.message : "Invalid file.");
     }
   };
 
+  const handleWordsReady = useCallback((indexedWords: WordRef[]) => {
+    setWords(indexedWords);
+    engineRef.current?.setWords(indexedWords);
+  }, []);
+
+  const handleRenderError = useCallback((message: string) => {
+    setWords([]);
+    engineRef.current?.setWords([]);
+    setRenderError(message);
+  }, []);
+
+  const handleRenderDone = useCallback(() => {
+    setRenderLoading(false);
+  }, []);
+
   const handleGenerateSummary = () => {
-    if (!doc) return;
+    if (words.length === 0) return;
     setSummaryLoading(true);
     setSummaryError(null);
 
     try {
-      setSummary(summarizeDocumentLocally(doc));
+      setSummary(summarizeRenderedWords(words));
     } catch (err) {
       setSummaryError(
         err instanceof Error ? err.message : "Could not generate summary."
@@ -101,9 +117,9 @@ export default function HomePage() {
   };
 
   const progressPercent = useMemo(() => {
-    if (!doc || doc.sentences.length === 0 || activeSentence === null) return 0;
-    return Math.round(((activeSentence + 1) / doc.sentences.length) * 100);
-  }, [doc, activeSentence]);
+    if (words.length === 0 || activeWord === null) return 0;
+    return Math.round(((activeWord + 1) / words.length) * 100);
+  }, [words, activeWord]);
 
   return (
     <div className="min-h-screen">
@@ -111,15 +127,16 @@ export default function HomePage() {
 
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
         <UploadZone
-          document={doc}
+          source={source}
+          wordCount={words.length}
           progressPercent={progressPercent}
-          loading={parseLoading}
-          error={parseError}
+          loading={renderLoading}
+          error={renderError}
           onFileSelected={handleFileSelected}
         />
 
         <AudioControls
-          disabled={!doc}
+          disabled={words.length === 0}
           status={status}
           voiceProfile={voiceProfile}
           fallbackUsed={fallbackUsed}
@@ -152,9 +169,13 @@ export default function HomePage() {
         <div className="grid gap-5 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <DocumentViewer
-              document={doc}
-              activeSentenceIndex={activeSentence}
-              onSelectSentence={(idx) => {
+              source={source}
+              words={words}
+              activeWordIndex={activeWord}
+              onWordsReady={handleWordsReady}
+              onRenderError={handleRenderError}
+              onRenderDone={handleRenderDone}
+              onSelectWord={(idx) => {
                 setTtsError(null);
                 engineRef.current?.play(idx);
               }}
@@ -162,7 +183,7 @@ export default function HomePage() {
           </div>
           <div className="lg:col-span-5">
             <SummaryPanel
-              hasDocument={Boolean(doc)}
+              hasDocument={words.length > 0}
               loading={summaryLoading}
               error={summaryError}
               summary={summary}

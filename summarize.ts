@@ -1,4 +1,4 @@
-import type { DocumentSummary, ParsedDocument } from "./document";
+import type { DocumentSummary, WordRef } from "./document";
 
 const STOP_WORDS = new Set([
   "a", "an", "and", "are", "as", "at", "be", "been", "by", "for", "from",
@@ -36,55 +36,67 @@ function uniqueTexts(items: string[], limit: number): string[] {
   return out;
 }
 
-export function summarizeDocumentLocally(doc: ParsedDocument): DocumentSummary {
+function groupRenderedSentences(words: WordRef[]): string[] {
+  const paragraphs = new Map<number, string[]>();
+  for (const w of words) {
+    const bucket = paragraphs.get(w.paragraphIndex) ?? [];
+    bucket.push(w.text);
+    paragraphs.set(w.paragraphIndex, bucket);
+  }
+
+  const sentences: string[] = [];
+  for (const tokens of paragraphs.values()) {
+    const joined = tokens.join(" ").trim();
+    if (!joined) continue;
+    for (const part of joined.split(/(?<=[.!?])\s+/)) {
+      const cleaned = part.trim();
+      if (cleaned) sentences.push(cleaned);
+    }
+  }
+  return sentences;
+}
+
+export function summarizeRenderedWords(words: WordRef[]): DocumentSummary {
+  const sentences = groupRenderedSentences(words);
   const freq = new Map<string, number>();
-  for (const s of doc.sentences) {
-    for (const token of tokenize(s.text)) {
+  for (const sentence of sentences) {
+    for (const token of tokenize(sentence)) {
       freq.set(token, (freq.get(token) ?? 0) + 1);
     }
   }
 
-  const scored = doc.sentences.map((s) => {
-    const tokens = tokenize(s.text);
+  const scored = sentences.map((text, index) => {
+    const tokens = tokenize(text);
     const sum = tokens.reduce((acc, t) => acc + (freq.get(t) ?? 0), 0);
     const base = tokens.length > 0 ? sum / Math.sqrt(tokens.length) : 0;
-    const positionBonus = s.index < 3 ? 1.15 : 1;
-    return { sentence: s, score: base * positionBonus };
+    const positionBonus = index < 3 ? 1.15 : 1;
+    return { index, text, score: base * positionBonus };
   });
 
   const topByScore = [...scored]
     .sort((a, b) => b.score - a.score)
     .slice(0, 5)
-    .sort((a, b) => a.sentence.index - b.sentence.index)
-    .map((x) => x.sentence.text);
+    .sort((a, b) => a.index - b.index)
+    .map((x) => x.text);
 
-  const overviewSentences = doc.sentences.slice(0, 2).map((s) => s.text);
-  const overview = overviewSentences.join(" ");
-
+  const overview = sentences.slice(0, 2).join(" ");
   const findings = uniqueTexts(
-    doc.sentences.filter((s) => FINDING_CUE.test(s.text)).map((s) => s.text),
+    sentences.filter((s) => FINDING_CUE.test(s)),
     5
   );
-
   const datesFiguresFacts = uniqueTexts(
-    doc.sentences.filter((s) => FACT_CUE.test(s.text)).map((s) => s.text),
+    sentences.filter((s) => FACT_CUE.test(s)),
     6
   );
-
   const mainTopics = [...freq.entries()]
     .filter(([word]) => !/^\d+$/.test(word))
     .sort((a, b) => b[1] - a[1])
     .slice(0, 6)
     .map(([word]) => word);
 
-  const conclusionMatches = doc.sentences
-    .filter((s) => CONCLUSION_CUE.test(s.text))
-    .map((s) => s.text);
-
+  const conclusionMatches = sentences.filter((s) => CONCLUSION_CUE.test(s));
   const fallbackTail =
-    doc.sentences.length > 2
-      ? doc.sentences.slice(-2).map((s) => s.text).join(" ")
-      : overview;
+    sentences.length > 2 ? sentences.slice(-2).join(" ") : overview;
 
   const conclusions =
     conclusionMatches.length > 0

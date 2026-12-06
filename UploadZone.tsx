@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
-import { formatFileSize } from "./parse-document";
-import type { ParsedDocument } from "./document";
+import { formatFileSize } from "./render-source";
+import type { SourceDocument } from "./document";
 
 interface UploadZoneProps {
-  document: ParsedDocument | null;
+  source: SourceDocument | null;
+  wordCount: number;
   progressPercent: number;
   loading: boolean;
   error: string | null;
@@ -11,7 +12,8 @@ interface UploadZoneProps {
 }
 
 export function UploadZone({
-  document,
+  source,
+  wordCount,
   progressPercent,
   loading,
   error,
@@ -49,7 +51,7 @@ export function UploadZone({
             Drop a PDF, DOCX, or TXT file here
           </p>
           <p className="text-xs text-stone-500 dark:text-stone-400">
-            Extracted locally in your browser. Up to 15 MB.
+            Renders the original file in place and highlights each word as it speaks.
           </p>
         </div>
 
@@ -70,7 +72,7 @@ export function UploadZone({
             onClick={() => inputRef.current?.click()}
             className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600 dark:hover:bg-teal-500"
           >
-            {loading ? "Reading file..." : "Browse files"}
+            {loading ? "Opening file..." : "Browse files"}
           </button>
         </div>
       </div>
@@ -84,17 +86,17 @@ export function UploadZone({
         </div>
       )}
 
-      {document && (
+      {source && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 bg-white px-4 py-2.5 text-xs dark:border-stone-800 dark:bg-stone-900">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="font-semibold text-stone-900 dark:text-stone-100">
-              {document.name}
+              {source.name}
             </span>
             <span className="text-stone-500 dark:text-stone-400">
-              {formatFileSize(document.sizeBytes)}
+              {formatFileSize(source.sizeBytes)}
             </span>
             <span className="text-stone-500 dark:text-stone-400">
-              {document.sentences.length} sentences
+              {wordCount} words
             </span>
           </div>
           <span className="font-medium text-teal-700 dark:text-teal-400">

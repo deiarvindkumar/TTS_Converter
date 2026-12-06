@@ -75,7 +75,7 @@ export function SummaryPanel({
 
       {!summary ? (
         <p className="text-xs text-stone-500 dark:text-stone-400">
-          Extracts overview, key sentences, topics, and numbers straight from your uploaded file.
+          Builds a structured summary directly from the rendered document words.
         </p>
       ) : (
         <div className="space-y-4 text-sm">

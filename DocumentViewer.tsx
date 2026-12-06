@@ -1,62 +1,98 @@
 import { useEffect, useRef } from "react";
-import type { ParsedDocument } from "./document";
+import type { SourceDocument, WordRef } from "./document";
+import { renderSourceDocument } from "./render-source";
 
 interface DocumentViewerProps {
-  document: ParsedDocument | null;
-  activeSentenceIndex: number | null;
-  onSelectSentence: (index: number) => void;
+  source: SourceDocument | null;
+  words: WordRef[];
+  activeWordIndex: number | null;
+  onWordsReady: (words: WordRef[]) => void;
+  onRenderError: (message: string) => void;
+  onRenderDone: () => void;
+  onSelectWord: (wordIndex: number) => void;
 }
 
 export function DocumentViewer({
-  document,
-  activeSentenceIndex,
-  onSelectSentence,
+  source,
+  words,
+  activeWordIndex,
+  onWordsReady,
+  onRenderError,
+  onRenderDone,
+  onSelectWord,
 }: DocumentViewerProps) {
-  const activeRef = useRef<HTMLSpanElement | null>(null);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const lastHighlightedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (activeSentenceIndex === null) return;
-    activeRef.current?.scrollIntoView({
+    const host = hostRef.current;
+    if (!host) return;
+
+    if (!source) {
+      host.innerHTML = "";
+      lastHighlightedRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+
+    renderSourceDocument(source, host)
+      .then((indexedWords) => {
+        if (cancelled) return;
+        onWordsReady(indexedWords);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        onRenderError(err instanceof Error ? err.message : "Failed to render file.");
+      })
+      .finally(() => {
+        if (!cancelled) onRenderDone();
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [source, onWordsReady, onRenderError, onRenderDone]);
+
+  useEffect(() => {
+    if (lastHighlightedRef.current) {
+      lastHighlightedRef.current.classList.remove("sdr-word-active");
+      lastHighlightedRef.current = null;
+    }
+
+    if (activeWordIndex === null) return;
+    const target = words[activeWordIndex]?.element;
+    if (!target) return;
+
+    target.classList.add("sdr-word-active");
+    lastHighlightedRef.current = target;
+    target.scrollIntoView({
       behavior: "smooth",
       block: "center",
+      inline: "nearest",
     });
-  }, [activeSentenceIndex]);
+  }, [activeWordIndex, words]);
 
   return (
     <section
-      aria-label="Document reader"
-      className="max-h-[65vh] overflow-y-auto rounded-xl border border-stone-200 bg-white p-6 leading-relaxed dark:border-stone-800 dark:bg-stone-900"
+      aria-label="Original document viewer"
+      className="max-h-[70vh] overflow-auto rounded-xl border border-stone-200 bg-stone-100/70 p-4 dark:border-stone-800 dark:bg-stone-900"
     >
-      {!document ? (
-        <p className="text-sm text-stone-500 dark:text-stone-400">
-          Upload a document to read, listen, and follow sentence-level highlighting.
+      {!source && (
+        <p className="p-2 text-sm text-stone-500 dark:text-stone-400">
+          Upload a PDF, DOCX, or TXT file to view the original document and highlight each word in place.
         </p>
-      ) : (
-        <article className="mx-auto max-w-[68ch] space-y-5 text-[15px] sm:text-base">
-          {document.paragraphs.map((paragraph) => (
-            <p key={paragraph.index}>
-              {paragraph.sentences.map((sentence) => {
-                const isActive = sentence.index === activeSentenceIndex;
-                return (
-                  <span
-                    key={sentence.index}
-                    ref={isActive ? activeRef : null}
-                    onClick={() => onSelectSentence(sentence.index)}
-                    title="Click to read from this sentence"
-                    className={`cursor-pointer rounded px-0.5 transition-colors ${
-                      isActive
-                        ? "bg-amber-200 text-stone-950 dark:bg-amber-400/35 dark:text-amber-50"
-                        : "hover:bg-stone-100 dark:hover:bg-stone-800"
-                    }`}
-                  >
-                    {sentence.text}{" "}
-                  </span>
-                );
-              })}
-            </p>
-          ))}
-        </article>
       )}
+      <div
+        ref={hostRef}
+        onClick={(e) => {
+          const target = e.target as HTMLElement | null;
+          const wordEl = target?.closest<HTMLElement>(".sdr-word");
+          if (!wordEl || wordEl.dataset.wordIndex === undefined) return;
+          const idx = Number(wordEl.dataset.wordIndex);
+          if (!Number.isNaN(idx)) onSelectWord(idx);
+        }}
+      />
     </section>
   );
 }

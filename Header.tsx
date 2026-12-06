@@ -19,7 +19,7 @@ export function Header({ dark, onToggleTheme }: HeaderProps) {
               Smart Document Reader
             </h1>
             <p className="text-xs text-stone-500 dark:text-stone-400">
-              Synchronized speech &amp; grounded summaries
+              In-place document view with live word highlighting
             </p>
           </div>
         </div>
